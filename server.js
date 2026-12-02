@@ -24,19 +24,97 @@ const metro   = require("./Metro_System_Engine");
 const app  = express();
 const PORT = process.env.PORT || 3000;
 
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+
 // ─────────────────────────────────────────────────────────────
-// MIDDLEWARE
+// MIDDLEWARE — Security Headers, CORS, Body Limit, Rate Limiter
 // ─────────────────────────────────────────────────────────────
 
-app.use(cors({ origin: '*' }));
-app.use(express.json());
+const ALLOWED_LOCAL_ORIGINS = new Set([
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:4173",
+  "http://127.0.0.1:4173",
+]);
+const EXTRA_ORIGINS = (process.env.CORS_ORIGINS || "")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+app.use(cors({
+  origin(origin, callback) {
+    // Allow non-browser clients (curl, server healthchecks) with no Origin header
+    if (!origin) return callback(null, true);
+    if (
+      ALLOWED_LOCAL_ORIGINS.has(origin) ||
+      EXTRA_ORIGINS.includes("*") ||
+      EXTRA_ORIGINS.includes(origin) ||
+      /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)
+    ) {
+      return callback(null, true);
+    }
+    return callback(new Error("CORS origin not allowed"), false);
+  },
+  methods: ["GET", "POST", "OPTIONS"],
+}));
+
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Permissions-Policy", "geolocation=(), microphone=(), camera=()");
+  next();
+});
+
+app.use(express.json({ limit: "16kb" }));
+
+// Simple sliding-window in-memory rate limiter (120 req/min per IP)
+const RATE_WINDOW_MS = 60 * 1000;
+const RATE_MAX_REQ   = 120;
+const rateBuckets    = new Map();
+
+const rateCleanupTimer = setInterval(() => {
+  const now = Date.now();
+  for (const [ip, bucket] of rateBuckets.entries()) {
+    if (now >= bucket.resetAt) rateBuckets.delete(ip);
+  }
+}, RATE_WINDOW_MS);
+rateCleanupTimer.unref();
+
+app.use("/api/", (req, res, next) => {
+  const ip  = req.ip || "unknown";
+  const now = Date.now();
+  let bucket = rateBuckets.get(ip);
+
+  if (!bucket || now >= bucket.resetAt) {
+    bucket = { count: 0, resetAt: now + RATE_WINDOW_MS };
+    rateBuckets.set(ip, bucket);
+  }
+
+  bucket.count += 1;
+  res.setHeader("X-RateLimit-Limit", String(RATE_MAX_REQ));
+  res.setHeader("X-RateLimit-Remaining", String(Math.max(0, RATE_MAX_REQ - bucket.count)));
+
+  if (bucket.count > RATE_MAX_REQ) {
+    const retryAfterSec = Math.ceil((bucket.resetAt - now) / 1000);
+    res.setHeader("Retry-After", String(retryAfterSec));
+    return res.status(429).json({
+      success: false,
+      error: "Too many requests. Please slow down and try again shortly.",
+    });
+  }
+  return next();
+});
 
 // ─────────────────────────────────────────────────────────────
 // REQUEST LOGGER (dev only)
 // ─────────────────────────────────────────────────────────────
 
 app.use((req, _res, next) => {
-  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  if (process.env.NODE_ENV !== "production") {
+    console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  }
   next();
 });
 
@@ -44,14 +122,22 @@ app.use((req, _res, next) => {
 // HELPERS
 // ─────────────────────────────────────────────────────────────
 
+const MAX_FIELD_LENGTH = 120;
+
 /**
- * Validate that required fields are present and non-empty strings.
+ * Validate that required fields are present, non-empty strings within bounds.
  * Returns an error message string, or null if all fields are valid.
  */
 function validateRequired(body, fields) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return "Request body must be a JSON object.";
+  }
   for (const field of fields) {
     if (!body[field] || typeof body[field] !== "string" || !body[field].trim()) {
       return `Missing or empty required field: "${field}"`;
+    }
+    if (body[field].trim().length > MAX_FIELD_LENGTH) {
+      return `Field "${field}" exceeds maximum length (${MAX_FIELD_LENGTH} characters).`;
     }
   }
   return null;
@@ -81,6 +167,10 @@ function sendError(res, status, message, details = null) {
 function loadCityOrFail(res, city) {
   if (!city || typeof city !== "string" || !city.trim()) {
     sendError(res, 400, 'Missing or empty required field: "city"');
+    return { ok: false };
+  }
+  if (city.trim().length > 64) {
+    sendError(res, 400, 'Field "city" exceeds maximum length.');
     return { ok: false };
   }
 
@@ -265,6 +355,12 @@ app.use((req, res) => {
 // ─────────────────────────────────────────────────────────────
 
 app.use((err, _req, res, _next) => {
+  if (err && err.type === "entity.parse.failed") {
+    return res.status(400).json({ success: false, error: "Malformed JSON payload." });
+  }
+  if (err && err.message === "CORS origin not allowed") {
+    return res.status(403).json({ success: false, error: "CORS origin not allowed." });
+  }
   console.error("[SERVER ERROR]", err);
   return res.status(500).json({
     success: false,

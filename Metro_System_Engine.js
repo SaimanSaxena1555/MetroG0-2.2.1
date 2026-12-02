@@ -488,11 +488,13 @@ function buildFareResult(routePath, rawGraph, cityData) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// SECTION 10 — MODULE STATE
-// One city is loaded at a time.
-// Call loadCity() again to switch cities.
+// SECTION 10 — MODULE STATE & GRAPH CACHE
+// Graphs are built once per city and cached in memory so
+// concurrent/repeated requests never rebuild graphs or block
+// the event loop.
 // ─────────────────────────────────────────────────────────────
 
+const _cityCache     = new Map();
 let _cityData        = null;
 let _distFastGraph   = null;  // distance graph + INTERCHANGE_PENALTY_FAST
 let _distLeastGraph  = null;  // distance graph + INTERCHANGE_PENALTY_LEAST
@@ -505,15 +507,21 @@ let _currentCity     = null;
 // ─────────────────────────────────────────────────────────────
 
 /**
- * Dynamically imports a city data file and builds all graphs.
- * Must be called before getRoute().
+ * Dynamically imports a city data file and builds (or restores from cache)
+ * all routing graphs. Must be called before getRoute().
  *
  * @param   {string} cityName  — e.g. "delhi", "mumbai", "navi mumbai"
  * @returns {Object}
  */
 function loadCity(cityName) {
+  if (typeof cityName !== "string" || !cityName.trim()) {
+    return { success: false, error: "Invalid city name." };
+  }
+
   const key      = cityName.toLowerCase().trim();
-  const fileName = CITY_FILE_MAP[key];
+  const fileName = Object.prototype.hasOwnProperty.call(CITY_FILE_MAP, key)
+    ? CITY_FILE_MAP[key]
+    : null;
 
   if (!fileName) {
     const available = Object.keys(CITY_FILE_MAP)
@@ -525,12 +533,30 @@ function loadCity(cityName) {
     };
   }
 
-  // Dynamically require the city data file
+  // Fast path: restore pre-built graphs from in-memory cache
+  if (_cityCache.has(fileName)) {
+    const cached    = _cityCache.get(fileName);
+    _cityData       = cached.cityData;
+    _distFastGraph  = cached.distFastGraph;
+    _distLeastGraph = cached.distLeastGraph;
+    _distRawGraph   = cached.distRawGraph;
+    _fareGraph      = cached.fareGraph;
+    _currentCity    = key;
+
+    return {
+      success:       true,
+      city:          _currentCity,
+      totalStations: cached.totalStations,
+      lines:         _cityData.lineNames,
+      fareStrategy:  _cityData.fareStrategy,
+    };
+  }
+
+  // Dynamically require the city data file (once per city)
   const filePath = path.join(__dirname, "city_data", `${fileName}.js`);
+  let loadedData;
   try {
-    // Clear require cache so hot-reloading works in development
-    delete require.cache[require.resolve(filePath)];
-    _cityData = require(filePath);
+    loadedData = require(filePath);
   } catch (err) {
     return {
       success: false,
@@ -538,42 +564,43 @@ function loadCity(cityName) {
     };
   }
 
+  _cityData    = loadedData;
   _currentCity = key;
 
-  const { lines, distances, interchange_stations, fareStrategy, specialLineFares } = _cityData;
+  const { lines, distances, fareStrategy, specialLineFares } = _cityData;
 
   // ── Auto-detect interchange stations from line data ───────────────────────
-  // We do NOT rely solely on the interchange_stations list from city data files
-  // because that list is often INCOMPLETE — e.g. Delhi's list is missing
-  // "azadpur" (Yellow+Pink), "rajouri garden" (Blue+Pink), "punjabi bagh west"
-  // (Green+Pink) and others.  Missing interchanges mean the graph has no
-  // transfer-edge at those stations, allowing Dijkstra to silently switch lines
-  // with zero penalty and zero detection — breaking least_interchange mode.
-  //
-  // Fix: treat EVERY station that appears on 2+ distinct lines as an interchange.
-  // The city data's interchange_stations list is still kept for listInterchanges().
+  // Treat EVERY station that appears on 2+ distinct lines as an interchange.
   const normalizedLines = lines.map(line => line.map(norm));
-  const stationLineMap   = new Map(); // station → Set of lineIndices it appears on
+  const stationLineMap  = new Map(); // station → Set of lineIndices it appears on
   for (let li = 0; li < normalizedLines.length; li++) {
     for (const s of normalizedLines[li]) {
       if (!stationLineMap.has(s)) stationLineMap.set(s, new Set());
       stationLineMap.get(s).add(li);
     }
   }
-  // Auto-detected set: every station on 2+ lines is a genuine interchange.
   const interchangeSet = new Set(
     [...stationLineMap.entries()]
       .filter(([, lineSet]) => lineSet.size >= 2)
       .map(([station]) => station)
   );
 
-  // Build all four graphs
+  // Build all four graphs once and cache them
   ({ graph: _distFastGraph  } = buildGraph(lines, distances, interchangeSet, INTERCHANGE_PENALTY_FAST,  "distance", null,         null));
   ({ graph: _distLeastGraph } = buildGraph(lines, distances, interchangeSet, INTERCHANGE_PENALTY_LEAST, "distance", null,         null));
   ({ graph: _distRawGraph   } = buildGraph(lines, distances, interchangeSet, 0,                         "distance", null,         null));
   ({ graph: _fareGraph      } = buildGraph(lines, distances, interchangeSet, 0,                         "fare",     fareStrategy, specialLineFares || null));
 
   const totalStations = new Set(lines.flat().map(norm)).size;
+
+  _cityCache.set(fileName, {
+    cityData:       _cityData,
+    distFastGraph:  _distFastGraph,
+    distLeastGraph: _distLeastGraph,
+    distRawGraph:   _distRawGraph,
+    fareGraph:      _fareGraph,
+    totalStations,
+  });
 
   return {
     success:       true,
