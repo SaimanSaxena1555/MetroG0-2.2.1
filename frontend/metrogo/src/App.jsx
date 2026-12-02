@@ -1119,6 +1119,7 @@ function Footer() {
       title: 'Product',
       links: [
         { label: 'Features', href: '#cities' },
+        { label: 'Repository', href: 'https://github.com/SaimanSaxena1555/MetroG0-2.2.1', external: true },
       ],
     },
     {
@@ -1143,7 +1144,16 @@ function Footer() {
       <div className="footer-inner">
         <div className="footer-brand">
           <h4>Metro<span className="gradient-text">Go</span></h4>
-          <p>Developed by a solo dev — Saiman Saxena</p>
+          <p>
+            Developed by a solo dev —{' '}
+            <a
+              href="https://www.linkedin.com/in/saiman-saxena-907489214/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Saiman Saxena
+            </a>
+          </p>
         </div>
         <div className="footer-links">
           {footerColumns.map((col) => (
