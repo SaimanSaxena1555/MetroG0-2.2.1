@@ -1,0 +1,41 @@
+/* components/CitiesSection.css */
+.cities-section {
+  padding: 60px 24px;
+  scroll-margin-top: 80px;
+}
+
+.cities-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.cities-container h2 {
+  margin-bottom: 20px;
+}
+
+.cities-container > p {
+  margin-bottom: 40px;
+}
+
+.cities-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: center;
+}
+
+.city-tag {
+  background: rgba(39, 42, 49, 0.7);
+  backdrop-filter: blur(4px);
+  border-radius: var(--radius-full);
+  padding: 8px 20px;
+  font-weight: 500;
+  transition: all 0.2s;
+  cursor: pointer;
+}
+
+.city-tag:hover {
+  background: var(--accent-violet);
+  transform: translateY(-3px);
+}

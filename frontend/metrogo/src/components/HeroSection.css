@@ -1,0 +1,24 @@
+/* components/HeroSection.css */
+.hero-section {
+  min-height: 85vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 40px 24px;
+}
+
+.hero-content {
+  max-width: 900px;
+  animation: slide-up 0.8s ease-out;
+}
+
+.hero-content h1 {
+  margin-bottom: 20px;
+}
+
+.hero-content p {
+  font-size: var(--text-lg);
+  max-width: 600px;
+  margin: 0 auto 32px;
+}

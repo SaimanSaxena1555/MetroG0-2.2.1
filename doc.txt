@@ -1,0 +1,10 @@
+react comps - 
+
+https://www.vengenceui.com/docs/liquid-metal - buttons
+https://www.vengenceui.com/docs/glass-dock - for contact me 
+https://www.vengenceui.com/docs/logo-slider - for citys display
+https://reactbits.dev/text-animations/rotating-text - for diffrent features
+https://reactbits.dev/animations/magic-rings -background
+https://reactbits.dev/animations/metallic-paint - highlight text
+https://reactbits.dev/components/staggered-menu - navigation bar
+https://reactbits.dev/backgrounds/color-bends - background

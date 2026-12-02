@@ -1,0 +1,52 @@
+/* components/ui/GlassDock.css */
+.glass-dock-fixed {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+}
+
+.glass-dock {
+  background: rgba(16, 19, 26, 0.75);
+  backdrop-filter: blur(20px);
+  border-radius: 60px;
+  padding: 8px 20px;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  display: flex;
+  gap: 24px;
+}
+
+.dock-item {
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 12px;
+  gap: 4px;
+  transition: transform var(--t-fast);
+  text-decoration: none;
+}
+
+.dock-item:hover {
+  transform: translateY(-2px);
+  color: var(--accent-blue-light);
+}
+
+.dock-item span:first-child {
+  font-size: 20px;
+}
+
+@media (max-width: 768px) {
+  .glass-dock {
+    padding: 6px 16px;
+    gap: 16px;
+  }
+  .dock-item span:first-child {
+    font-size: 18px;
+  }
+}
