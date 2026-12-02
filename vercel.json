@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "buildCommand": "cd frontend/metrogo && npm install && npm run build",
+  "outputDirectory": "frontend/metrogo/dist",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "city_data/**"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index.js" }
+  ]
+}

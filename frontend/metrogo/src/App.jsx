@@ -829,7 +829,7 @@ function HeroSection({ onPlanRoute }) {
 /* ============================================================
    ROUTE FINDER — connected to MetroGo API
 ============================================================ */
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const API_BASE = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:3000');
 
 function RouteFinder({ onResult, sectionRef }) {
   const [cities, setCities]       = useState([]);

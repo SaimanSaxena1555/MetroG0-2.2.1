@@ -373,11 +373,13 @@ app.use((err, _req, res, _next) => {
 // START SERVER
 // ─────────────────────────────────────────────────────────────
 
-app.listen(PORT, () => {
-  console.log("─────────────────────────────────────────");
-  console.log(`  MetroGo API running on port ${PORT}`);
-  console.log(`  http://localhost:${PORT}/api/health`);
-  console.log("─────────────────────────────────────────");
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log("─────────────────────────────────────────");
+    console.log(`  MetroGo API running on port ${PORT}`);
+    console.log(`  http://localhost:${PORT}/api/health`);
+    console.log("─────────────────────────────────────────");
+  });
+}
 
-module.exports = app; // for testing
+module.exports = app; // for testing & serverless
